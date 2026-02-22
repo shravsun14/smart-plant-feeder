@@ -1,22 +1,22 @@
 import time
 import config
 import controller
+import hardware
 
-try:
-    while True:
-        moisture, status = controller.check_plant(force_water_command=False)
-        
-        time_checked = controller.last_checked
-        time_watered = controller.last_watered
-        
-        print('Time checked:', time_checked)
-        print('Time watered:', time_watered)
-        print('Moisture reading:', moisture)
-        print('Status message:', status)
-        
-        time.sleep(config.CHECK_INTERVAL)
+def start_auto_loop():
+    print("Main: Auto-watering loop started!")
+    while controller.auto_watering_enabled:
+        moisture, raw_moisture, status = controller.check_plant(force_water_command=False, auto_water=True)
+        for _ in range(config.CHECK_INTERVAL):
+            if not controller.auto_watering_enabled:
+                print("Main: Auto-watering loop stopped!")
+                return
+            time.sleep(1)
 
-except KeyboardInterrupt:
-    print('Stopping services...')
-    hardware.cleanup()
-    
+if __name__ == '__main__':
+    controller.auto_watering_enabled = True
+    try:
+        start_auto_loop()
+    except KeyboardInterrupt:
+        print("Stopping...")
+        hardware.cleanup()
