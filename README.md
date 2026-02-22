@@ -28,9 +28,6 @@ It features a secure remote dashboard via Cloudflare Tunnel, allowing monitoring
 * **Automated Hydration**
   Continuously polls soil moisture levels using a Capacitive Soil Sensor (v1.2).
 
-* **Intelligent Logic**
-  Uses a hysteresis loop to prevent short-cycling the pump. Includes safety locks to prevent overwatering if the sensor fails (reads `0`).
-
 * **Remote Dashboard**
   Flask-based web interface (accessible via `plant.shravsun.com` using Cloudflare Zero Trust) displaying live statistics.
 
