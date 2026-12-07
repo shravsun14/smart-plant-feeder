@@ -137,7 +137,7 @@ Sensor readings vary with the probe, soil, and supply voltage. Calibrate the thr
 
 ## Network and privacy
 
-The dashboard listens on all network interfaces at port 5000 and does not include authentication or HTTPS. Keep it on a trusted network and do not expose the port directly to the public internet. This repository does not include a Cloudflare Tunnel configuration or credentials. Camera captures are written to `static/latest.jpg`, which is excluded from Git. Private or device-specific files belong in `Things Not To Upload to GitHub/data/` and should not be uploaded.
+The dashboard listens on all network interfaces at port 5000 and does not include authentication or HTTPS. Keep it on a trusted network and do not expose the port directly to the public internet. This repository does not include a Cloudflare Tunnel configuration or credentials. Camera captures are written to `static/latest.jpg`, which is excluded from Git. The workspace-level private archive keeps old device files outside this repository. The current local camera image at `static/latest.jpg` is ignored by Git.
 
 ## Credits
 

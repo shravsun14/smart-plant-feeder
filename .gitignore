@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.DS_Store
+._*
+static/latest.jpg
+static/test_photo.jpg
+*.log
+.env
+config_local.py
+Raspberry Pi/
+README.previous.md
+legacy-source-recovery/
+/Raspberry Pi
