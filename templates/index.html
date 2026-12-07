@@ -4,50 +4,548 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Smart Plant Monitor</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-    <meta http-equiv="refresh" content="10">
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <style>
+        /* Settings button */
+        #settings-btn {
+            position: fixed;
+            top: 20px;
+            right: 24px;
+            z-index: 100;
+            background: rgba(255,255,255,0.1);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255,255,255,0.2);
+            border-radius: 50%;
+            width: 46px;
+            height: 46px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            font-size: 22px;
+            transition: background 0.2s, transform 0.3s;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+            color: #e2d9f3;
+        }
+        #settings-btn:hover {
+            background: rgba(255,255,255,0.2);
+            transform: rotate(60deg);
+        }
+
+        /* Modal overlay */
+        #settings-modal {
+            display: none;
+            position: fixed;
+            inset: 0;
+            z-index: 200;
+            background: rgba(0,0,0,0.6);
+            backdrop-filter: blur(6px);
+            align-items: center;
+            justify-content: center;
+        }
+        #settings-modal.open {
+            display: flex;
+        }
+        .modal-box {
+            background: rgba(30, 15, 50, 0.92);
+            border: 1px solid rgba(255,255,255,0.15);
+            border-radius: 24px;
+            padding: 32px 28px;
+            width: 320px;
+            box-shadow: 0 0 60px rgba(147,51,234,0.3);
+            animation: modalIn 0.25s ease;
+        }
+        @keyframes modalIn {
+            from { opacity: 0; transform: scale(0.92) translateY(12px); }
+            to   { opacity: 1; transform: scale(1) translateY(0); }
+        }
+        .modal-title {
+            font-size: 20px;
+            font-weight: 700;
+            color: #e2d9f3;
+            margin-bottom: 6px;
+        }
+        .modal-subtitle {
+            font-size: 13px;
+            color: rgba(200,180,230,0.6);
+            margin-bottom: 28px;
+        }
+        .modal-divider {
+            border: none;
+            border-top: 1px solid rgba(255,255,255,0.1);
+            margin-bottom: 20px;
+        }
+        .modal-btn {
+            width: 100%;
+            padding: 13px;
+            border-radius: 14px;
+            border: none;
+            font-size: 15px;
+            font-weight: 700;
+            cursor: pointer;
+            margin-bottom: 12px;
+            transition: opacity 0.2s, transform 0.15s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+        }
+        .modal-btn:hover { opacity: 0.85; transform: scale(1.02); }
+        .modal-btn:active { transform: scale(0.98); }
+        .btn-shutdown {
+            background: linear-gradient(135deg, #dc2626, #991b1b);
+            color: white;
+            box-shadow: 0 0 20px rgba(220,38,38,0.4);
+        }
+        .btn-restart {
+            background: linear-gradient(135deg, #d97706, #92400e);
+            color: white;
+            box-shadow: 0 0 20px rgba(217,119,6,0.4);
+        }
+        .btn-cancel {
+            background: rgba(255,255,255,0.08);
+            color: rgba(200,180,230,0.8);
+            border: 1px solid rgba(255,255,255,0.12);
+            margin-bottom: 0;
+        }
+
+        /* Confirmation sub-modal */
+        #confirm-modal {
+            display: none;
+            position: fixed;
+            inset: 0;
+            z-index: 300;
+            background: rgba(0,0,0,0.7);
+            backdrop-filter: blur(8px);
+            align-items: center;
+            justify-content: center;
+        }
+        #confirm-modal.open { display: flex; }
+        .confirm-box {
+            background: rgba(20, 8, 38, 0.96);
+            border: 1px solid rgba(255,255,255,0.15);
+            border-radius: 24px;
+            padding: 36px 28px 28px;
+            width: 320px;
+            text-align: center;
+            box-shadow: 0 0 60px rgba(147,51,234,0.35);
+            animation: modalIn 0.2s ease;
+        }
+        .confirm-icon {
+            font-size: 42px;
+            line-height: 1;
+            margin-bottom: 14px;
+        }
+        .confirm-title {
+            font-size: 19px;
+            font-weight: 700;
+            color: #e2d9f3;
+            margin-bottom: 10px;
+        }
+        .confirm-msg {
+            font-size: 13px;
+            color: rgba(200,180,230,0.65);
+            margin-bottom: 26px;
+            line-height: 1.5;
+        }
+        .confirm-actions {
+            display: flex;
+            gap: 10px;
+        }
+
+        /* Toast notification */
+        #toast {
+            position: fixed;
+            bottom: 28px;
+            left: 50%;
+            transform: translateX(-50%) translateY(20px);
+            z-index: 400;
+            padding: 13px 24px;
+            border-radius: 14px;
+            font-size: 14px;
+            font-weight: 600;
+            color: white;
+            opacity: 0;
+            transition: opacity 0.3s ease, transform 0.3s ease;
+            pointer-events: none;
+            max-width: 90vw;
+            text-align: center;
+            border: 1px solid rgba(255,255,255,0.15);
+            box-shadow: 0 8px 30px rgba(0,0,0,0.4);
+        }
+        #toast.show {
+            opacity: 1;
+            transform: translateX(-50%) translateY(0);
+        }
+
+        /* Custom styles to make the slider look premium and glowing */
+        input[type=range] {
+            -webkit-appearance: none;
+            width: 100%;
+            background: transparent;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 20px;
+            width: 20px;
+            border-radius: 50%;
+            background: #c084fc;
+            cursor: pointer;
+            margin-top: -7px;
+            box-shadow: 0 0 12px rgba(192, 132, 252, 0.8);
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 6px;
+            cursor: pointer;
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: 10px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+    </style>
 </head>
-<body>
+<body class="bg-gradient-to-br from-slate-950 via-indigo-950 to-purple-950 min-h-screen text-white font-sans antialiased flex items-center justify-center p-6">
 
-    <div class="container">
-        <h1>Smart Plant Feeder</h1>
-        <div class="card info-card" style="display: flex; justify-content: space-between; align-items: center; background-color: #444; padding: 15px 20px;">
-            <strong style="font-size: 16px;">Auto-Watering: 
-                <span style="color: {{ '#4CAF50' if auto_enabled else '#e74c3c' }};">{{ 'ON' if auto_enabled else 'OFF' }}</span>
-            </strong>
-            <form method="POST" style="margin: 0;">
-                <button type="submit" name="toggle_auto" class="light-btn" style="margin-top: 0; padding: 8px 15px; background-color: {{ '#e74c3c' if auto_enabled else '#4CAF50' }};">
-                    Turn {{ 'OFF' if auto_enabled else 'ON' }}
-                </button>
-            </form>
+    <div id="particles-js" class="fixed inset-0 z-0"></div>
+
+    <!-- Settings Gear Button (SVG icon) -->
+    <button id="settings-btn" aria-label="Settings" onclick="openSettings()">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="white" width="22" height="22" aria-hidden="true">
+            <path d="M19.14 12.94c.04-.3.06-.61.06-.94s-.02-.64-.06-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.04.3-.07.62-.07.94s.03.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/>
+        </svg>
+    </button>
+
+    <!-- Settings Modal -->
+    <div id="settings-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title-text" onclick="closeSettingsOnOverlay(event)">
+        <div class="modal-box">
+            <div class="modal-title" id="modal-title-text">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="white" width="20" height="20" style="display:inline;vertical-align:-3px;margin-right:6px" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94s-.02-.64-.06-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.04.3-.07.62-.07.94s.03.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>
+                Settings
+            </div>
+            <div class="modal-subtitle">System controls for your Raspberry Pi</div>
+            <hr class="modal-divider">
+            <button class="modal-btn btn-shutdown" onclick="confirmAction('shutdown')">⏻ &nbsp;Shut Down Pi</button>
+            <button class="modal-btn btn-restart" onclick="confirmAction('restart')">↺ &nbsp;Restart Pi</button>
+            <button class="modal-btn btn-cancel" onclick="closeSettings()">Cancel</button>
         </div>
-        <div class="card">
-            <h2>Current Moisture</h2>
-            <div class="sensor-value">{{ moisture }}% <span style="font-size: 24px; color: #aaa;">wet</span></div>
-            <div style="background-color: #555; border-radius: 10px; height: 20px; width: 100%; margin-top: 10px;">
-            <div style="background-color: #4CAF50; height: 20px; border-radius: 10px; width: {{ moisture }};"></div>
-</div>
-            <p class="status-text">{{ status }}</p>
-        </div>
-
-        <div class="card info-card">
-            <p><strong>Last Checked:</strong> {{ last_checked }}</p>
-            <p><strong>Last Watered:</strong> {{ last_watered }}</p>
-        </div>
-
-    <form method="POST" style="margin-bottom: 20px;">
-        <button type="submit" name="force_water" class="btn-water">Water Plant Now</button>
-    </form>
-
-    <div class="card info-card">
-        <p><strong>UV Lights:</strong> {{ light_status }}</p>
     </div>
 
-    <form method="POST">
-        <button type="submit" name="toggle_lights" class="light-btn">Toggle UV Lights</button>
-    </form>
-</div>
+    <!-- Confirmation Sub-Modal -->
+    <div id="confirm-modal" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" onclick="closeConfirmOnOverlay(event)">
+        <div class="confirm-box">
+            <div class="confirm-icon" id="confirm-icon"></div>
+            <div class="confirm-title" id="confirm-title">Are you sure?</div>
+            <div class="confirm-msg" id="confirm-msg"></div>
+            <div class="confirm-actions">
+                <button class="modal-btn btn-cancel" style="margin-bottom:0;flex:1" onclick="closeConfirm()">Cancel</button>
+                <button class="modal-btn" id="confirm-ok-btn" style="margin-bottom:0;flex:1" onclick="executeAction()">Confirm</button>
+            </div>
+        </div>
+    </div>
 
+    <!-- Toast Notification -->
+    <div id="toast" role="status" aria-live="polite"></div>
+
+    <div class="w-full max-w-md md:max-w-6xl relative z-10 mx-auto flex flex-col items-center">
+
+        <div class="text-center mb-8">
+            <h1 class="text-4xl font-extrabold tracking-tight text-transparent bg-clip-text bg-gradient-to-r from-blue-200 to-purple-300 drop-shadow-md">
+                Smart Plant Feeder
+            </h1>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 w-full">
+
+            <!-- Left Column: Moisture & Watering -->
+            <div class="space-y-6">
+                <div class="bg-white/10 backdrop-blur-xl border border-white/20 shadow-2xl rounded-3xl p-5 flex justify-between items-center">
+                    <span class="text-lg font-medium text-purple-100">Auto-Watering:
+                        <span id="auto-status" class="{{ 'text-green-400' if auto_enabled else 'text-rose-400' }} font-bold ml-1 drop-shadow-sm">
+                            {{ 'ON' if auto_enabled else 'OFF' }}
+                        </span>
+                    </span>
+                    <form method="POST" class="m-0">
+                        <button id="auto-btn" type="submit" name="toggle_auto" class="px-5 py-2 rounded-xl font-bold transition-all shadow-lg border border-white/10 {{ 'bg-rose-500/80 hover:bg-rose-500' if auto_enabled else 'bg-green-500/80 hover:bg-green-500' }}">
+                            Turn {{ 'OFF' if auto_enabled else 'ON' }}
+                        </button>
+                    </form>
+                </div>
+
+                <div class="bg-white/10 backdrop-blur-xl border border-white/20 shadow-2xl rounded-3xl p-6 relative overflow-hidden">
+                    <div class="absolute -top-10 -right-10 w-32 h-32 bg-blue-500 rounded-full mix-blend-multiply filter blur-2xl opacity-20"></div>
+
+                    <h2 class="text-xl font-semibold mb-2 text-blue-200">Current Moisture</h2>
+                    <div class="flex items-baseline space-x-2 mb-5">
+                        <span id="moisture-value" class="text-6xl font-bold tracking-tighter">{{ moisture }}%</span>
+                        <span class="text-xl text-blue-200/70">wet</span>
+                    </div>
+
+                    <div class="w-full bg-black/40 rounded-full h-5 mb-4 border border-white/10 shadow-inner">
+                        <div id="moisture-bar" class="bg-gradient-to-r from-cyan-400 to-blue-500 h-5 rounded-full shadow-[0_0_15px_rgba(56,189,248,0.5)] transition-all duration-1000 ease-out" style="width: {{ moisture }}%;"></div>
+                    </div>
+                    <p id="status-text" class="text-sm font-medium text-blue-200/80 bg-white/5 inline-block px-3 py-1 rounded-lg border border-white/10">{{ status }}</p>
+                </div>
+
+                <form method="POST" class="w-full">
+                    <button type="submit" name="force_water" class="w-full py-4 rounded-2xl font-bold text-lg text-white bg-gradient-to-r from-blue-600/90 to-cyan-600/90 hover:from-blue-500 hover:to-cyan-500 shadow-[0_0_20px_rgba(37,99,235,0.4)] transition-all border border-blue-400/30 backdrop-blur-md hover:scale-[1.02]">
+                        💧 Water Plant Now
+                    </button>
+                </form>
+            </div>
+
+            <!-- Middle Column: Status & Lights -->
+            <div class="space-y-6">
+                <div class="bg-white/10 backdrop-blur-xl border border-white/20 shadow-2xl rounded-3xl p-5 space-y-3 text-sm text-blue-100">
+                    <div class="flex justify-between items-center border-b border-white/10 pb-3">
+                        <span class="font-medium text-purple-200">Last Checked:</span>
+                        <span id="last-checked" class="bg-black/20 px-2 py-1 rounded-md">{{ last_checked }}</span>
+                    </div>
+                    <div class="flex justify-between items-center pt-1">
+                        <span class="font-medium text-purple-200">Last Watered:</span>
+                        <span id="last-watered" class="bg-black/20 px-2 py-1 rounded-md">{{ last_watered }}</span>
+                    </div>
+                </div>
+
+                <div class="bg-white/10 backdrop-blur-xl border border-white/20 shadow-2xl rounded-3xl p-6 space-y-6">
+                    <div class="flex justify-between items-center">
+                        <div>
+                            <h2 class="text-xl font-semibold text-purple-200">UV Lights</h2>
+                            <p class="text-sm text-purple-300/70 mt-1">Status: <span id="light-status" class="font-bold text-white px-2 py-0.5 rounded-md bg-black/20">{{ light_status }}</span></p>
+                        </div>
+                        <form method="POST" class="m-0">
+                            <button type="submit" name="toggle_lights" class="px-5 py-2.5 rounded-xl font-bold bg-purple-600/80 hover:bg-purple-500 shadow-[0_0_15px_rgba(147,51,234,0.4)] transition-all border border-purple-400/30">
+                                Toggle Power
+                            </button>
+                        </form>
+                    </div>
+
+                    <form method="POST" class="space-y-4 pt-4 border-t border-white/10">
+                        <div class="flex justify-between text-sm">
+                            <span class="font-medium text-purple-200">Intensity Level</span>
+                            <span id="brightness-val" class="font-bold text-purple-100 bg-white/10 px-2 py-1 rounded-lg border border-white/10">{{ brightness }}%</span>
+                        </div>
+                        <div class="flex items-center space-x-4">
+                            <span class="text-xs font-bold text-purple-300/50">MIN</span>
+                            <input type="range" name="brightness" min="0" max="100" value="{{ brightness }}" class="flex-grow" onchange="this.form.submit()">
+                            <span class="text-xs font-bold text-purple-300/50">MAX</span>
+                        </div>
+                        <input type="hidden" name="update_brightness" value="1">
+                    </form>
+                </div>
+            </div>
+
+            <!-- Right Column: Camera View -->
+            <div class="space-y-6 lg:col-span-1 md:col-span-2">
+                <div class="bg-white/10 backdrop-blur-xl border border-white/20 shadow-2xl rounded-3xl p-6 relative overflow-hidden h-full flex flex-col">
+                    <h2 class="text-xl font-semibold mb-4 text-purple-200">Live View</h2>
+                    <div class="flex-grow rounded-2xl overflow-hidden border border-white/10 bg-black/40 flex items-center justify-center min-h-[200px]">
+                        <img id="camera-feed" src="{{ url_for('static', filename='latest.jpg') }}?t={{ time }}" alt="Plant view" class="w-full h-full object-cover">
+                    </div>
+                    <div class="mt-4 flex justify-between items-center text-sm text-purple-200">
+                        <span>Last Photo:</span>
+                        <span id="last-photo" class="bg-black/20 px-2 py-1 rounded-md">{{ last_photo }}</span>
+                    </div>
+                    <form method="POST" class="mt-4 w-full">
+                        <button type="submit" name="take_photo" class="w-full py-3 rounded-xl font-bold text-white bg-gradient-to-r from-purple-600/80 to-indigo-600/80 hover:from-purple-500 hover:to-indigo-500 shadow-[0_0_15px_rgba(147,51,234,0.4)] transition-all border border-purple-400/30 backdrop-blur-md hover:scale-[1.02]">
+                            📷 Capture Now
+                        </button>
+                    </form>
+                </div>
+            </div>
+
+        </div>
+
+    </div>
+
+    <script>
+        // Setup AJAX polling every 5 seconds
+        setInterval(() => {
+            fetch('/status')
+                .then(response => response.json())
+                .then(data => {
+                    // Update Moisture
+                    document.getElementById('moisture-value').innerText = data.moisture + '%';
+                    document.getElementById('moisture-bar').style.width = data.moisture + '%';
+                    document.getElementById('status-text').innerText = data.status;
+
+                    // Update Status
+                    document.getElementById('last-checked').innerText = data.last_checked;
+                    document.getElementById('last-watered').innerText = data.last_watered;
+
+                    // Update Auto-Watering UI
+                    const autoSpan = document.getElementById('auto-status');
+                    const autoBtn = document.getElementById('auto-btn');
+                    if(data.auto_enabled) {
+                        autoSpan.innerText = 'ON';
+                        autoSpan.className = 'text-green-400 font-bold ml-1 drop-shadow-sm';
+                        autoBtn.innerText = 'Turn OFF';
+                        autoBtn.className = 'px-5 py-2 rounded-xl font-bold transition-all shadow-lg border border-white/10 bg-rose-500/80 hover:bg-rose-500';
+                    } else {
+                        autoSpan.innerText = 'OFF';
+                        autoSpan.className = 'text-rose-400 font-bold ml-1 drop-shadow-sm';
+                        autoBtn.innerText = 'Turn ON';
+                        autoBtn.className = 'px-5 py-2 rounded-xl font-bold transition-all shadow-lg border border-white/10 bg-green-500/80 hover:bg-green-500';
+                    }
+
+                    // Update Lights
+                    document.getElementById('light-status').innerText = data.light_status;
+                    document.getElementById('brightness-val').innerText = data.brightness + '%';
+
+                    // Update Camera
+                    const lastPhotoEl = document.getElementById('last-photo');
+                    const cameraImg = document.getElementById('camera-feed');
+                    if (lastPhotoEl.innerText !== data.last_photo) {
+                        lastPhotoEl.innerText = data.last_photo;
+                        // Reload the image if the timestamp changed
+                        cameraImg.src = "{{ url_for('static', filename='latest.jpg') }}?t=" + data.time;
+                    }
+                });
+        }, 5000);
+    </script>
+
+    <script>
+        // --- Settings modal ---
+        let pendingAction = null;
+
+        function openSettings() {
+            document.getElementById('settings-modal').classList.add('open');
+        }
+        function closeSettings() {
+            document.getElementById('settings-modal').classList.remove('open');
+        }
+        function closeSettingsOnOverlay(e) {
+            if (e.target === document.getElementById('settings-modal')) closeSettings();
+        }
+
+        // --- Confirmation sub-modal ---
+        function confirmAction(action) {
+            pendingAction = action;
+            const icon   = document.getElementById('confirm-icon');
+            const title  = document.getElementById('confirm-title');
+            const msg    = document.getElementById('confirm-msg');
+            const okBtn  = document.getElementById('confirm-ok-btn');
+
+            if (action === 'shutdown') {
+                icon.textContent  = '⏻';
+                icon.style.color  = '#ef4444';
+                title.textContent = 'Shut Down Pi?';
+                msg.textContent   = 'The Pi will power off completely. You will need physical access to turn it back on.';
+                okBtn.className   = 'modal-btn btn-shutdown';
+                okBtn.textContent = 'Yes, Shut Down';
+            } else {
+                icon.textContent  = '↺';
+                icon.style.color  = '#f59e0b';
+                title.textContent = 'Restart Pi?';
+                msg.textContent   = 'The Pi will reboot. The page will be unavailable for ~30 seconds, then reload automatically.';
+                okBtn.className   = 'modal-btn btn-restart';
+                okBtn.textContent = 'Yes, Restart';
+            }
+            document.getElementById('confirm-modal').classList.add('open');
+        }
+        function closeConfirm() {
+            document.getElementById('confirm-modal').classList.remove('open');
+            pendingAction = null;
+        }
+        function closeConfirmOnOverlay(e) {
+            if (e.target === document.getElementById('confirm-modal')) closeConfirm();
+        }
+
+        // --- Toast ---
+        function showToast(msg, color) {
+            const t = document.getElementById('toast');
+            t.textContent = msg;
+            t.style.background = color || 'rgba(30,15,50,0.95)';
+            t.classList.add('show');
+            setTimeout(() => t.classList.remove('show'), 4000);
+        }
+
+        // --- Execute after confirmation ---
+        function executeAction() {
+            const action = pendingAction;
+            closeConfirm();
+            closeSettings();
+
+            if (action === 'shutdown') {
+                fetch('/shutdown', { method: 'POST' })
+                    .then(r => r.json())
+                    .then(d => {
+                        if (d.status === 'shutting_down') {
+                            showToast('Shutdown command sent. The Pi is powering off…', 'linear-gradient(135deg,#991b1b,#7f1d1d)');
+                        }
+                    })
+                    .catch(() => showToast('Could not reach the Pi.', 'rgba(220,38,38,0.9)'));
+            } else {
+                fetch('/restart', { method: 'POST' })
+                    .then(r => r.json())
+                    .then(d => {
+                        if (d.status === 'restarting') {
+                            showToast('Restart command sent. Page will reload when Pi is back…', 'linear-gradient(135deg,#92400e,#78350f)');
+                            // Poll /status every 3s; reload when Pi responds again
+                            const poll = setInterval(() => {
+                                fetch('/status').then(() => {
+                                    clearInterval(poll);
+                                    location.reload();
+                                }).catch(() => {});
+                            }, 3000);
+                        }
+                    })
+                    .catch(() => showToast('Could not reach the Pi.', 'rgba(220,38,38,0.9)'));
+            }
+        }
+    </script>
+    <script src="https://cdn.jsdelivr.net/particles.js/2.0.0/particles.min.js"></script>
+
+    <script>
+        particlesJS("particles-js", {
+            "particles": {
+                "number": {
+                    "value": 60,
+                    "density": { "enable": true, "value_area": 800 }
+                },
+                "color": { "value": "#c084fc" },
+                "shape": { "type": "circle" },
+                "opacity": {
+                    "value": 0.4,
+                    "random": true,
+                    "anim": { "enable": true, "speed": 1, "opacity_min": 0.1, "sync": false }
+                },
+                "size": {
+                    "value": 3,
+                    "random": true,
+                    "anim": { "enable": false }
+                },
+                "line_linked": {
+                    "enable": true,
+                    "distance": 150,
+                    "color": "#818cf8",
+                    "opacity": 0.2,
+                    "width": 1
+                },
+                "move": {
+                    "enable": true,
+                    "speed": 1.5,
+                    "direction": "none",
+                    "random": true,
+                    "straight": false,
+                    "out_mode": "out",
+                    "bounce": true
+                }
+            },
+            "interactivity": {
+                "detect_on": "canvas",
+                "events": {
+                    "onhover": { "enable": true, "mode": "repel" },
+                    "onclick": { "enable": true, "mode": "push" },
+                    "resize": true
+                },
+                "modes": {
+                    "push": { "particles_nb": 3 },
+                    "repel": { "distance": 100, "duration": 0.4 }
+                }
+            },
+            "retina_detect": true
+        });
+    </script>
 </body>
 </html>
-
