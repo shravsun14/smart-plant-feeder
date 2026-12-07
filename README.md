@@ -1,216 +1,144 @@
 # IoT Smart Plant Feeder
 
-![Python](https://img.shields.io/badge/Python-3.11-blue?style=for-the-badge\&logo=python)
-![Platform](https://img.shields.io/badge/Platform-Raspberry_Pi_5-red?style=for-the-badge\&logo=raspberrypi)
-![Status](https://img.shields.io/badge/Status-Active-success?style=for-the-badge)
+![Python 3.11](https://img.shields.io/badge/Python-3.11-blue?style=for-the-badge&logo=python)
+![Platform](https://img.shields.io/badge/Platform-Raspberry%20Pi-red?style=for-the-badge&logo=raspberrypi)
+![Web](https://img.shields.io/badge/Web-Flask-black?style=for-the-badge&logo=flask)
 
-A fully automated, web-controlled plant watering system powered by Raspberry Pi. This system monitors soil moisture in real time using an ADC (Analog-to-Digital Converter) and autonomously waters the plant when dryness thresholds are met.
+A Raspberry Pi project for monitoring soil moisture and controlling a plant watering system from a local web dashboard. It reads an analog moisture sensor through an MCP3008 ADC and can control a pump relay, grow light brightness, and a Raspberry Pi camera.
 
-It features a secure remote dashboard via Cloudflare Tunnel, allowing monitoring and manual control from anywhere in the world without exposing local ports.
-
----
-
-## Table of Contents
-
-* [Features](#features)
-* [Hardware Architecture](#hardware-architecture)
-* [Software Structure](#software-structure)
-* [Installation & Setup](#installation--setup)
-* [Configuration](#configuration)
-* [Wiring Guide](#wiring-guide)
-* [Troubleshooting](#troubleshooting)
-* [License](#license)
-
----
+The dashboard is intended for use on a trusted local network. It has no login or HTTPS built in; remote access through a tunnel or other service must be configured and secured separately.
 
 ## Features
 
-* **Automated Hydration**
-  Continuously polls soil moisture levels using a Capacitive Soil Sensor (v1.2).
+- Reads soil moisture and displays a percentage and raw ADC value.
+- Supports manual watering and optional automatic watering when the dry threshold is crossed.
+- Controls grow-light brightness from 0 to 100 percent.
+- Captures a photo on request and periodically while the web app is running.
+- Offers dashboard actions to shut down or restart the Pi when explicitly enabled with a limited sudoers rule.
+- Keeps GPIO, sensor processing, web routes, and settings in separate modules.
 
-* **Remote Dashboard**
-  Flask-based web interface (accessible via `plant.shravsun.com` using Cloudflare Zero Trust) displaying live statistics.
+Automatic watering starts disabled when using `web.py`; enable it from the dashboard. The standalone `main.py` entry point starts the automatic watering loop immediately.
 
-* **Manual Override**
-  'Force Water' functionality via the web UI for immediate intervention.
+## Hardware
 
-* **Hardware Safety**
-  Non-blocking timers and failsafe GPIO cleanup prevent pump runaway during crashes.
+The example configuration uses:
 
----
+| Part | Purpose |
+| --- | --- |
+| Raspberry Pi with Raspberry Pi OS | Runs the application |
+| MCP3008 ADC | Reads the sensor's analog output over SPI |
+| Capacitive soil moisture sensor | Measures soil moisture on ADC channel 0 |
+| Active-low relay module | Switches the pump from GPIO 17 |
+| PWM-compatible grow light or driver | Brightness control from GPIO 18 |
+| Raspberry Pi camera | Optional photo capture using `rpicam-jpeg` |
+| Pump and suitable external power supply | Waters the plant |
 
-## Hardware Architecture
+### Example connections
 
-### Bill of Materials
+For the MCP3008 on SPI bus 0, chip select 0:
 
-| Component                  | Function                                                    |
-| -------------------------- | ----------------------------------------------------------- |
-| **Raspberry Pi 5**         | Central processing unit and web server                      |
-| **MCP3008**                | 10-bit ADC converting analog sensor data to digital via SPI |
-| **Capacitive Soil Sensor** | Measures soil moisture via dielectric permittivity          |
-| **12V Peristaltic Pump**   | Delivers controlled quantities of water                     |
-| **MOSFET (IRLZ44N)**       | Switches the high-current pump using 3.3V logic             |
-| **External Battery Pack**  | Powers pump (galvanically isolated from Pi logic)           |
+| MCP3008 | Raspberry Pi |
+| --- | --- |
+| VDD and VREF | 3.3 V |
+| AGND and DGND | Ground |
+| CLK | GPIO 11 / SCLK |
+| DOUT | GPIO 9 / MISO |
+| DIN | GPIO 10 / MOSI |
+| CS/SHDN | GPIO 8 / CE0 |
+| CH0 | Moisture sensor analog output |
 
-### Key Technical Decision: GPIO Selection
+The relay input is assigned to GPIO 17 and the light driver to GPIO 18. The pump relay is active-low: the application sets GPIO 17 HIGH to keep the pump off and LOW to activate it. Check your relay module's input polarity and wiring before connecting a pump. Never power a pump directly from a Pi GPIO pin; use an appropriately rated driver and separate supply, and follow the module manufacturer's wiring instructions.
 
-> **Important:** The pump control signal is connected to **GPIO 17**, not GPIO 2 or 3.
+## Software layout
 
-**Reasoning:**
-GPIO 2 and 3 have internal I2C pull-up resistors. If used, the pump would activate immediately on boot before the software loads, creating a flooding risk. GPIO 17 defaults to LOW or floating, ensuring a fail-safe startup state.
+- `config.py` contains GPIO pins, sensor thresholds, pump duration, and automatic check interval.
+- `hardware.py` controls GPIO, SPI, PWM, the relay, and camera capture.
+- `controller.py` converts sensor values to percentages and applies watering decisions.
+- `main.py` contains the camera and standalone automatic-watering loops.
+- `web.py` serves the dashboard and its status and control routes.
+- `templates/index.html` and `static/style.css` define the dashboard.
+- `plant-web.service` is an example systemd unit for running the dashboard at startup.
+- `test.py` is an interactive diagnostic script for real hardware; its actions can switch physical outputs.
 
----
+## Install and run
 
-## Software Structure
+These instructions are for Raspberry Pi OS. Enable SPI with `sudo raspi-config` under **Interface Options → SPI**. Then install the system packages:
 
-The codebase follows **modular programming** principles to ensure maintainability and separation of concerns.
-
-```
-/SmartPlantFeeder
-├── config.py           # Global settings (pins, thresholds, timers)
-├── hardware.py         # Hardware abstraction layer (SPI & GPIO)
-├── controller.py       # Logic layer (decision-making)
-├── web.py              # Flask web server
-├── main.py             # Automation loop (background service)
-└── templates/
-    └── index.html      # Web dashboard UI
-```
-
-### Module Responsibilities
-
-* **hardware.py**
-  Handles low-level SPI communication with the MCP3008 and GPIO state management.
-
-* **controller.py**
-  Contains business logic and safety checks, such as watering cooldown timers.
-
-* **web.py**
-  Serves the frontend and interacts with `controller.py`, keeping UI logic decoupled from hardware access.
-
----
-
-## Installation & Setup
-
-### 1. Prerequisites
-
-Ensure SPI is enabled on your Raspberry Pi:
-
-```
-sudo raspi-config
-# Interface Options -> SPI -> Enable
+```bash
+sudo apt update
+sudo apt install python3-flask python3-rpi.gpio python3-spidev network-manager
 ```
 
-### 2. Clone the Repository
+For the optional camera feature, install the Raspberry Pi camera tools:
 
-```
-git clone https://github.com/YourUsername/SmartPlantFeeder.git
-cd SmartPlantFeeder
-```
-
-### 3. Install Dependencies
-
-```
-pip install flask spidev RPi.GPIO
+```bash
+sudo apt install rpicam-apps
 ```
 
-### 4. Run the Web Server
+From the project directory, start the dashboard:
 
-```
-python web.py
-```
-
-Access the dashboard at:
-`http://localhost:5000`
-
-### 5. Optional: Cloudflare Tunnel Setup
-
-To securely expose the dashboard without port forwarding:
-
-```
-curl -L --output cloudflared.deb https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-arm64.deb
-sudo dpkg -i cloudflared.deb
-sudo cloudflared service install YOUR_TOKEN
+```bash
+python3 web.py
 ```
 
----
+Open `http://<raspberry-pi-address>:5000` from a device on the same trusted network. Camera capture requires a supported Raspberry Pi camera and `rpicam-jpeg`.
+
+### Start the dashboard at boot
+
+The included systemd unit expects the project at `/home/pi/smart-plant-feeder` and runs it as the `pi` user. Adjust those paths and the user if your installation differs, then run:
+
+```bash
+sudo cp plant-web.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now plant-web.service
+```
+
+View service logs with:
+
+```bash
+sudo journalctl -u plant-web.service -f
+```
+
+### Optional dashboard power controls
+
+The shutdown and restart buttons require permission to run two fixed commands. To enable them, create a sudoers file with `sudo visudo -f /etc/sudoers.d/smart-plant-feeder` and add:
+
+```text
+pi ALL=(root) NOPASSWD: /sbin/shutdown -h now, /sbin/reboot
+```
+
+Use the account configured in `plant-web.service` if it is not `pi`. The dashboard has no login, so only enable these buttons on a trusted network. Leave this permission out if you do not need remote power controls.
 
 ## Configuration
 
-All system parameters are stored in `config.py` for easy tuning.
+Edit `config.py` to match your hardware and sensor calibration. Current defaults are:
 
-```python
-MOSFET_GPIO = 17        # Pump control pin
-SENSOR_CHANNEL = 0      # MCP3008 ADC channel (0–7)
+| Setting | Default | Meaning |
+| --- | ---: | --- |
+| `PUMP_PIN` | 17 | Active-low relay GPIO |
+| `UV_LIGHT_PIN` | 18 | PWM light GPIO |
+| `SENSOR_CHANNEL` | 0 | MCP3008 input channel |
+| `DRY_THRESHOLD` | 750 | Raw reading above which soil is considered dry |
+| `WET_THRESHOLD` | 450 | Raw reading below which soil is considered very wet |
+| `FULL_DRY` | 850 | Calibration reading for fully dry soil |
+| `FULL_WET` | 300 | Calibration reading for very wet soil |
+| `PUMP_DURATION` | 5 seconds | Pump run time per watering action |
+| `CHECK_INTERVAL` | 86400 seconds | Time between automatic checks (24 hours) |
 
-# Calibration values (experimentally determined)
-DRY_THRESHOLD = 750     # Value > 750 indicates dry soil
-WET_THRESHOLD = 400     # Value < 400 indicates saturated soil
-
-PUMP_DURATION = 5       # Pump runtime in seconds per cycle
-CHECK_INTERVAL = 21600  # Automatic check every 6 hours
-```
-
----
-
-## Wiring Guide
-
-### MCP3008 ADC Connections
-
-* **VDD & VREF** → 3.3V
-  *Critical: VREF must be connected for correct readings*
-
-* **AGND & DGND** → GND
-
-* **CLK** → GPIO 11 (SCLK)
-
-* **DOUT** → GPIO 9 (MISO)
-
-* **DIN** → GPIO 10 (MOSI)
-
-* **CS/SHDN** → GPIO 8 (CE0)
-
-### MOSFET Driver Connections
-
-* **Gate** → GPIO 17 (via 220Ω resistor)
-* **Drain** → Pump negative terminal
-* **Source** → Ground
-
----
+Sensor readings vary with the probe, soil, and supply voltage. Calibrate the thresholds for your own setup before enabling automatic watering. A forced watering action runs for the configured pump duration without checking the moisture threshold.
 
 ## Troubleshooting
 
-### Issue: Sensor always reads `0`
+- **Moisture reading stays at zero or looks incorrect:** check SPI is enabled, MCP3008 power and ground, chip-select wiring, and the sensor connection to channel 0.
+- **Pump activates when it should be off:** confirm the relay is compatible with the configured active-low behavior and connected to GPIO 17. Test the relay without the pump before use.
+- **`No module named spidev` or GPIO import errors:** install the Raspberry Pi OS packages above and run on the Pi. These hardware libraries do not provide access to Raspberry Pi GPIO from a typical desktop computer.
+- **Camera capture fails:** check the camera connection and verify `rpicam-jpeg` is installed and can capture an image from the command line.
+- **Dashboard power buttons fail:** check the optional sudoers rule, service user, and command paths.
 
-**Cause:**
-SPI wiring error or MCP3008 chip select not connected.
+## Network and privacy
 
-**Fix:**
-Ensure CE0 and VREF are correctly wired. Run the `debug_spi.py` utility to verify SPI communication.
+The dashboard listens on all network interfaces at port 5000 and does not include authentication or HTTPS. Keep it on a trusted network and do not expose the port directly to the public internet. This repository does not include a Cloudflare Tunnel configuration or credentials. Camera captures are written to `static/latest.jpg`, which is excluded from Git. Private or device-specific files belong in `Things Not To Upload to GitHub/data/` and should not be uploaded.
 
----
+## Credits
 
-### Issue: Pump runs immediately on boot
-
-**Cause:**
-Pump control connected to GPIO 2 or 3 (I2C pull-up pins).
-
-**Fix:**
-Move the signal wire to GPIO 17 or GPIO 27.
-
----
-
-### Issue: `ImportError: No module named spidev`
-
-**Cause:**
-Running the code on a PC or Mac.
-
-**Fix:**
-The `spidev` library requires Linux kernel SPI drivers. This project must run on a Raspberry Pi.
-
----
-
-## License
-
-This project is open-source and intended for educational use.
-
-Designed and developed by **Shravan Sundar**.
+System architecture and project design by Shravan Sundar. AI was used to assist with coding.
