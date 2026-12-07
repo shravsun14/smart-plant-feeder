@@ -3,23 +3,31 @@ import RPi.GPIO as GPIO
 import spidev
 import config
 import subprocess
+from pathlib import Path
 
 GPIO.setmode(GPIO.BCM)
 
-GPIO.setup(config.MOSFET_GPIO, GPIO.OUT)
-GPIO.output(config.MOSFET_GPIO, GPIO.LOW)
+# Setup Pump (Active Low Relay: HIGH means OFF, LOW means ON)
+GPIO.setup(config.PUMP_PIN, GPIO.OUT)
+GPIO.output(config.PUMP_PIN, GPIO.HIGH)
 
-spi = spidev.SpiDev() 
-spi.open(0, 0) 
+# Setup UV Lights (MOSFET PWM)
+GPIO.setup(config.UV_LIGHT_PIN, GPIO.OUT)
+uv_pwm = GPIO.PWM(config.UV_LIGHT_PIN, 1000) # 1kHz frequency
+uv_pwm.start(0) # Start with 0 brightness
+
+spi = spidev.SpiDev()
+spi.open(0, 0)
 spi.max_speed_hz = 1000000
 
+def set_light_brightness(level):
+    uv_pwm.ChangeDutyCycle(level)
+
 def turn_lights_on():
-    subprocess.run(['sudo', 'uhubctl', '-l', '1', '-a', '1'], capture_output=True)
-    subprocess.run(['sudo', 'uhubctl', '-l', '3', '-a', '1'], capture_output=True)
+    set_light_brightness(100)
 
 def turn_lights_off():
-    subprocess.run(['sudo', 'uhubctl', '-l', '1', '-a', '0'], capture_output=True)
-    subprocess.run(['sudo', 'uhubctl', '-l', '3', '-a', '0'], capture_output=True)
+    set_light_brightness(0)
 
 def read_moisture():
     adc = spi.xfer2([1, (8 + config.SENSOR_CHANNEL) << 4, 0])
@@ -27,11 +35,21 @@ def read_moisture():
     return data
 
 def pump_on():
-    GPIO.output(config.MOSFET_GPIO, GPIO.HIGH)
-    time.sleep(config.PUMP_DURATION)
-    GPIO.output(config.MOSFET_GPIO, GPIO.LOW)
+    GPIO.output(config.PUMP_PIN, GPIO.LOW)
+    try:
+        time.sleep(config.PUMP_DURATION)
+    finally:
+        GPIO.output(config.PUMP_PIN, GPIO.HIGH)
+
+def capture_photo(filepath="static/latest.jpg"):
+    Path(filepath).parent.mkdir(parents=True, exist_ok=True)
+    subprocess.run(
+        ['rpicam-jpeg', '-o', filepath, '-t', '1000', '--width', '1280', '--height', '720'],
+        capture_output=True,
+        check=True,
+    )
 
 def cleanup():
-    GPIO.output(config.MOSFET_GPIO, GPIO.LOW)
-    GPIO.cleanup() # Got this from the test script, found it useful for debugging
-
+    GPIO.output(config.PUMP_PIN, GPIO.HIGH)
+    uv_pwm.stop()
+    GPIO.cleanup()

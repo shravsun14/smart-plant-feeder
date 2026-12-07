@@ -1,0 +1,13 @@
+[Unit]
+Description=Smart Plant Feeder Web Dashboard
+After=network.target
+
+[Service]
+User=pi
+WorkingDirectory=/home/pi/smart-plant-feeder
+ExecStart=/usr/bin/python3 /home/pi/smart-plant-feeder/web.py
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

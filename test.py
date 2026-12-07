@@ -1,56 +1,76 @@
-import spidev # Library to control hardware SPI for the MCP3008
-import RPi.GPIO as GPIO # Library to control the GPIO pins to control the MOSFET
-import time # Library to add waiting breaks
-
-PUMP_PIN = 17   # Changed from 2 to 17 because 2 had a hardware 'Pull-Up Resistor', 
-#                 which meant the Pi turned on the pump during boot. 
-SENSOR_CHANNEL = 0 # Channel of sensor connected to ADC
-
-GPIO.setmode(GPIO.BCM) # Sets pins to be recognised by GPIO No., not Pin No.
-GPIO.setup(PUMP_PIN, GPIO.OUT) # To configure specific pins (pump pin) to be output
-
-spi = spidev.SpiDev() # Initialises the SPI software object
-spi.open(0, 0)     # Connects software object to specific port, 
-#                    First 0 sets pins to be recognised by hardware SPI's GPIO 9/10 pins
-#                    Second 0 sets Chip Select pin to CE0 (since RPi has 2 chip select pins)
-spi.max_speed_hz = 1000000 # Sets communication speed to 1MHz, since being too fast causes interference 
-#                            and being too slow leads to code being inefficient
-
-def read_channel(channel): # Function created to prevent writing of same code multiple times.
-    adc = spi.xfer2([1, (8 + channel) << 4, 0]) # Sends 3 bytes to the chip and chip sends back 3 bytes which is stored
-                                                # Byte 1: To 'wake up' the chip
-                                                # Byte 2: Configuration byte: '8' sets chip to compare input to Ground 0V
-                                                #         '<< 4' shifts bits to start of byte to chip reads them first
-                                                # Byte 3: Dummy Byte to keep connection open
-    data = ((adc[1] & 3) << 8) + adc[2] # Chip returns an integer 0-1023 but as 2 8-bit packages, which have to be combined
-    return data
+import RPi.GPIO as GPIO
+import time
+import os
+import config
+import hardware
 
 print('----------------------------------------')
-print('Hardware Test Started')
-time.sleep(1)
+print('Comprehensive Hardware Diagnostics')
+print('----------------------------------------')
+print(f'Pump Pin: {config.PUMP_PIN}')
+print(f'UV Light Pin: {config.UV_LIGHT_PIN}')
+print('----------------------------------------')
 
-pump_on = input('Turn Pump ON? [y/n]') # Asks whether pump should also be on, 
-#                                        as having pump on without water damages it.
+def run_tests():
+    while True:
+        print("\nSelect a component to test:")
+        print("1. Pump Relay (Active Low Toggle)")
+        print("2. Moisture Sensor (ADC Reading)")
+        print("3. UV Lights (PWM Brightness Sweep)")
+        print("4. Camera Capture")
+        print("5. Exit")
 
-try:
-    if pump_on == 'y':
-        print('Turning Pump ON... | Reading Sensor Values...')
-        GPIO.output(PUMP_PIN, GPIO.HIGH) # Sets value to High, activating pump
-        while True:
-            moisture_level = read_channel(SENSOR_CHANNEL)
-            print('Pump: ON | Sensor Reading:', moisture_level)     # Reads value every 2 seconds
+        choice = input("Enter choice (1-5): ")
+
+        if choice == '1':
+            print("\nTesting Pump Relay (Pin 17)...")
+            print("You should hear a loud CLICK. If the pump runs immediately without a click, check wiring.")
+            print("Turning ON (LOW signal)...")
+            GPIO.output(config.PUMP_PIN, GPIO.LOW)
             time.sleep(2)
-    else:
-        print('Reading Sensor Values Only...')
-        while True:
-            moisture_level = read_channel(SENSOR_CHANNEL)
-            print('Pump: OFF | Sensor Reading:', moisture_level)    # Reads value every 2 seconds
-            time.sleep(2)
+            print("Turning OFF (HIGH signal)...")
+            GPIO.output(config.PUMP_PIN, GPIO.HIGH)
 
-except KeyboardInterrupt: # When program stopped, safety stops the pump.
-    print('\nProgram interrupted. Stopping...') 
-    GPIO.output(PUMP_PIN, GPIO.LOW)
-    GPIO.cleanup()
-    print('GPIO Cleaned Up. Exiting program...')
+        elif choice == '2':
+            print("\nTesting Moisture Sensor... (Press Ctrl+C to stop)")
+            try:
+                while True:
+                    moisture = hardware.read_moisture()
+                    print(f"Raw Moisture Reading: {moisture}")
+                    time.sleep(1)
+            except KeyboardInterrupt:
+                print("\nStopped moisture test.")
 
+        elif choice == '3':
+            print("\nTesting UV Lights PWM (Pin 18)...")
+            for level in [0, 25, 50, 75, 100]:
+                print(f"Setting brightness to {level}%")
+                hardware.set_light_brightness(level)
+                time.sleep(1.5)
+            print("Turning off...")
+            hardware.set_light_brightness(0)
 
+        elif choice == '4':
+            print("\nTesting Camera...")
+            test_file = "static/test_photo.jpg"
+            print(f"Capturing photo to {test_file}...")
+            hardware.capture_photo(test_file)
+            if os.path.exists(test_file):
+                size = os.path.getsize(test_file)
+                print(f"Photo captured successfully! File size: {size} bytes")
+            else:
+                print("Failed to capture photo. Check camera connection.")
+
+        elif choice == '5':
+            print("\nExiting and cleaning up...")
+            hardware.cleanup()
+            break
+        else:
+            print("Invalid choice.")
+
+if __name__ == '__main__':
+    try:
+        run_tests()
+    except Exception as e:
+        print(f"Error: {e}")
+        hardware.cleanup()
