@@ -1,0 +1,17 @@
+{
+  "name": "smartplant-backend",
+  "version": "1.0.0",
+  "description": "Intermediate backend for SmartPlant to store history and handle scheduling",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.18.2",
+    "multer": "^1.4.5-lts.1",
+    "node-cron": "^3.0.3",
+    "node-fetch": "^2.7.0",
+    "sqlite3": "^5.1.6"
+  }
+}

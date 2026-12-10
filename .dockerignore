@@ -1,0 +1,11 @@
+# Keep the build context small and free of private data
+.git
+.env
+.archive-originals
+previous-code
+backend/data
+client
+previous
+**/node_modules
+**/dist
+**/.DS_Store

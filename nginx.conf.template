@@ -1,0 +1,40 @@
+server {
+    listen 80;
+    server_name _;
+    root /usr/share/nginx/html;
+    index index.html;
+
+    # React SPA
+    location / {
+        add_header Cache-Control "no-store, no-cache, must-revalidate" always;
+        try_files $uri $uri/ /index.html;
+    }
+
+    # Authentik user-info endpoint
+    location /api/user {
+        limit_except GET { deny all; }
+        add_header Content-Type "application/json; charset=utf-8" always;
+        add_header Cache-Control "no-store, no-cache" always;
+        return 200 '{"username":"$http_x_authentik_username","email":"$http_x_authentik_email","name":"$http_x_authentik_name"}';
+    }
+
+    # Proxy API requests to backend
+    location /api/ {
+        proxy_pass http://smartplant-backend:4000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    # Proxy static file requests (e.g., camera footage) to the Pi 3 (for live view).
+    # ${PI_URL} is filled in from the environment when the container starts
+    # (the official nginx image runs envsubst on /etc/nginx/templates/*.template).
+    location /static/ {
+        proxy_pass ${PI_URL};
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}

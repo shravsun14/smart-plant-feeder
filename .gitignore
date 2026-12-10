@@ -1,15 +1,25 @@
+# --- secrets and live data (never commit) ---
+.env
+backend/data/
+client/config_local.py
+client/snapshots/
+frontend/src/site.config.js
+
+# --- local-only backups of the original folders ---
+.archive-originals/
+previous-code/
+
+# --- camera images written by the Pi 3 ---
+**/static/latest.jpg
+**/static/test_photo.jpg
+
+# --- build output / tooling ---
+node_modules/
+dist/
 __pycache__/
 *.py[cod]
 .venv/
 venv/
+*.log
 .DS_Store
 ._*
-static/latest.jpg
-static/test_photo.jpg
-*.log
-.env
-config_local.py
-Raspberry Pi/
-README.previous.md
-legacy-source-recovery/
-/Raspberry Pi
